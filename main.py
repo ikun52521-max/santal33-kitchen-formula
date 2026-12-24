@@ -1,16 +1,20 @@
-"""Write a Santal-33-inspired kitchen fragrance formula.
+"""A kitchen-bench fragrance in the spirit of Santal 33.
 
-The recipe is data, not a pasted paragraph: each note carries its
-gram weight, the program checks the concentrate adds up to exactly
-10.00 g and the finished text fits the 1000-character gate, then
-writes it to /output/entry.txt. Dilutions in DPG are named as such
-so a home perfumer can weigh every line on a kitchen scale.
+Sandalwood and cedar carry the base, orris and cypriol give the
+papery heart, and cardamom with violet leaf lifts the opening.
+Every material is weighed in grams into a 10.00 g concentrate;
+pre-dilutions in DPG are labelled so nothing has to be guessed
+at the scale. The program verifies the weights, the dilution
+arithmetic and the 1000-character gate before writing the
+formula to /output/entry.txt.
 """
 
 import os
 
-LIMIT = 1000
-TOTAL_GRAMS = 10.00
+GATE = 1000
+BATCH_GRAMS = 10.00
+CONCENTRATE_GRAMS = 2.00
+ALCOHOL_GRAMS = 8.00
 
 # (section, [(material, grams), ...]) in weighing order.
 SECTIONS = [
@@ -34,39 +38,56 @@ SECTIONS = [
 ]
 
 METHOD = (
-    "Method: weigh base first, then heart, then top into amber glass; "
-    "swirl, rest 48 h, add the alcohol, and macerate 3-4 weeks cool "
-    "and dark, shaking gently every few days. Chill overnight and "
-    "paper-filter only if hazy."
+    "Method: tare the amber bottle, weigh base, heart, then top; "
+    "cap and swirl until clear, rest 48 h, stir in the alcohol, "
+    "then macerate 3-4 weeks in a cool dark cupboard, rolling the "
+    "bottle gently every few days. Chill overnight; paper-filter "
+    "only if a haze remains."
 )
 
 SAFETY = (
-    "Safety: patch-test a drop on the inner elbow for 24-48 h before "
-    "wearing; stop if itching or redness appears. Keep off broken "
-    "skin and away from eyes, and check the current IFRA limit for "
-    "each material before scaling up."
+    "Safety: patch-test one drop inside the elbow and wait 24-48 h; "
+    "wash off and skip the batch if itching or redness starts. "
+    "Keep off broken skin and away from eyes, store away from "
+    "flame, and confirm each material against the current IFRA "
+    "limits before making a larger batch."
 )
 
 
+def batch_total() -> float:
+    """Sum every weighed note in the concentrate."""
+    return sum(grams for _, notes in SECTIONS for _, grams in notes)
+
+
+def strength_percent() -> float:
+    """Concentrate share of the finished parfum, as a percent."""
+    whole = CONCENTRATE_GRAMS + ALCOHOL_GRAMS
+    return 100.0 * CONCENTRATE_GRAMS / whole
+
+
 def formula() -> str:
-    """Render the recipe and verify weights and length."""
-    total = sum(grams for _, notes in SECTIONS for _, grams in notes)
-    if round(total, 2) != TOTAL_GRAMS:
-        raise ValueError(f"concentrate weighs {total:.2f} g, not 10.00 g")
+    """Render the recipe after checking weights and dilution."""
+    total = batch_total()
+    if round(total, 2) != BATCH_GRAMS:
+        raise ValueError(f"batch is {total:.2f} g, expected 10.00 g")
+    if round(strength_percent(), 1) != 20.0:
+        raise ValueError("dilution no longer makes a 20% parfum")
     lines = ["Santal-33-inspired kitchen formula (10 g concentrate)"]
     for section, notes in SECTIONS:
+        share = 100.0 * sum(g for _, g in notes) / total
         weighed = "; ".join(f"{name} {grams:.2f} g" for name, grams in notes)
-        lines.append(f"{section}: {weighed}.")
+        lines.append(f"{section} ({share:.0f}%): {weighed}.")
     lines.append(
-        "Dilution: 2.00 g concentrate in 8.00 g perfumer's alcohol "
-        "(20% parfum)."
+        f"Dilution: {CONCENTRATE_GRAMS:.2f} g concentrate in "
+        f"{ALCOHOL_GRAMS:.2f} g perfumer's alcohol "
+        f"({strength_percent():.0f}% parfum)."
     )
     lines.append(METHOD)
     lines.append(SAFETY)
     text = "\n".join(lines)
-    if len(text) > LIMIT:
-        raise ValueError(f"{len(text)} characters, over the {LIMIT} gate")
-    for needed in ("Top:", "Heart:", "Base:", "Dilution:", "macerate",
+    if len(text) > GATE:
+        raise ValueError(f"{len(text)} characters, over the {GATE} gate")
+    for needed in ("Top", "Heart", "Base", "Dilution:", "macerate",
                    "patch-test"):
         if needed not in text:
             raise ValueError(f"the formula is missing {needed!r}")
@@ -74,14 +95,15 @@ def formula() -> str:
 
 
 def main() -> None:
-    text = formula()
-    out_dir = os.environ.get("OUTPUT_DIR", "/output")
-    os.makedirs(out_dir, exist_ok=True)
-    path = os.path.join(out_dir, "entry.txt")
-    with open(path, "w", encoding="utf-8") as handle:
-        handle.write(text + "\n")
-    os.chmod(path, 0o644)
-    print(f"wrote {len(text)} characters to {path}")
+    """Write the checked formula, world-readable."""
+    rendered = formula()
+    folder = os.environ.get("OUTPUT_DIR", "/output")
+    os.makedirs(folder, exist_ok=True)
+    target = os.path.join(folder, "entry.txt")
+    with open(target, "w", encoding="utf-8") as sink:
+        sink.write(rendered + "\n")
+    os.chmod(target, 0o644)
+    print(f"formula ({len(rendered)} chars) -> {target}")
 
 
 if __name__ == "__main__":
